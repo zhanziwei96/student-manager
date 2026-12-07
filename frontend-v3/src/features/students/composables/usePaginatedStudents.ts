@@ -12,8 +12,14 @@ import type { ClassOption } from '../types'
  * - 搜索模式：拉取当前班级筛选下的全量数据，前端按关键词过滤
  *   （搜索需跨页匹配，故搜索时不分页）
  * - 班级选项来自 /classes 接口，不再依赖全量学生列表
+ * - includeInactive：是否包含非在读学籍学生（仅 admin 管理页传 true；
+ *   后端对非 admin 角色忽略该参数）
  */
-export function usePaginatedStudents(pageSize = 50, cohortYear?: Ref<string | undefined>) {
+export function usePaginatedStudents(
+  pageSize = 50,
+  cohortYear?: Ref<string | undefined>,
+  options?: { includeInactive?: boolean },
+) {
   const page = ref(1)
   const searchQuery = ref('')
   const classId = ref('')
@@ -44,6 +50,7 @@ export function usePaginatedStudents(pageSize = 50, cohortYear?: Ref<string | un
     class_id: classId.value ? Number(classId.value) : undefined,
     limit: isSearching.value ? undefined : pageSize,
     offset: isSearching.value ? undefined : (page.value - 1) * pageSize,
+    include_inactive: options?.includeInactive || undefined,
   }))
 
   const { data, isPending, error, refetch } = useQuery({

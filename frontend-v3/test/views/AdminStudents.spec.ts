@@ -25,26 +25,28 @@ const mockStudents = ref([
 ])
 
 // Mock 共享 composable（分页逻辑在 usePaginatedStudents.spec 覆盖）
+const mockUsePaginatedStudents = vi.fn(() => ({
+  page: ref(1),
+  searchQuery: ref(''),
+  className: ref(''),
+  isSearching: ref(false),
+  classOptions: ref([
+    { value: '', label: '全部班级', count: 0 },
+    { value: '一班', label: '一班', count: 0 },
+    { value: '二班', label: '二班', count: 0 },
+  ]),
+  filteredStudents: mockStudents,
+  total: ref(2),
+  totalPages: ref(1),
+  isPending: ref(false),
+  error: ref(null),
+  refetch: vi.fn(),
+  setSearchQuery: vi.fn(),
+  setClassFilter: vi.fn(),
+}))
+
 vi.mock('@/features/students', () => ({
-  usePaginatedStudents: () => ({
-    page: ref(1),
-    searchQuery: ref(''),
-    className: ref(''),
-    isSearching: ref(false),
-    classOptions: ref([
-      { value: '', label: '全部班级', count: 0 },
-      { value: '一班', label: '一班', count: 0 },
-      { value: '二班', label: '二班', count: 0 },
-    ]),
-    filteredStudents: mockStudents,
-    total: ref(2),
-    totalPages: ref(1),
-    isPending: ref(false),
-    error: ref(null),
-    refetch: vi.fn(),
-    setSearchQuery: vi.fn(),
-    setClassFilter: vi.fn(),
-  }),
+  usePaginatedStudents: (...args: unknown[]) => mockUsePaginatedStudents(...args),
   StudentFilters: {
     props: ['searchQuery', 'selectedClass', 'classOptions', 'selectedCohort', 'cohortOptions'],
     emits: ['update:searchQuery', 'update:selectedClass', 'update:selectedCohort'],
@@ -163,6 +165,13 @@ describe('AdminStudents 学籍与转班', () => {
     expect(wrapper.text()).toContain('张三')
     expect(wrapper.text()).toContain('在读')
     expect(wrapper.text()).toContain('休学')
+  })
+
+  it('admin 管理页应传 includeInactive 以查看全部学籍状态', async () => {
+    mountComponent()
+    await flushPromises()
+
+    expect(mockUsePaginatedStudents).toHaveBeenCalledWith(50, expect.anything(), { includeInactive: true })
   })
 
   it('打开学籍弹窗并保存调用 updateStatus', async () => {

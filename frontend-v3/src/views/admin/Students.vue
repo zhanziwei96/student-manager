@@ -68,7 +68,7 @@ const {
   refetch,
   setSearchQuery,
   setClassFilter,
-} = usePaginatedStudents(50, cohortFilter)
+} = usePaginatedStudents(50, cohortFilter, { includeInactive: true })
 const { mutateAsync: createStudent, isPending: isCreating } = useStudentCreate()
 
 // 批量导入

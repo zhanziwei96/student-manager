@@ -92,6 +92,21 @@ describe('usePaginatedStudents', () => {
     unmount()
   })
 
+  it('includeInactive 选项透传 include_inactive 参数', async () => {
+    const { unmount } = withSetup(() =>
+      usePaginatedStudents(50, undefined, { includeInactive: true }),
+    )
+    await flushPromises()
+
+    expect(mockedGetPaginated).toHaveBeenCalledWith({
+      class_id: 1,
+      limit: 50,
+      offset: 0,
+      include_inactive: true,
+    })
+    unmount()
+  })
+
   it('翻页后 offset 随之变化', async () => {
     const { result, unmount } = withSetup(() => usePaginatedStudents(50))
     await flushPromises()

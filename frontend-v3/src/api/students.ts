@@ -10,6 +10,8 @@ export interface StudentListParams {
   class_id?: number
   limit?: number
   offset?: number
+  /** 包含非在读学籍学生（后端仅对 admin 生效） */
+  include_inactive?: boolean
 }
 
 /** 学生列表分页结果 */
