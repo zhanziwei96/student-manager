@@ -178,11 +178,8 @@ def list_teacher_offerings(
     from app.models import Course
 
     query = (
-        select(CourseOffering, Course, func.count(Enrollment.id))
+        select(CourseOffering, Course)
         .join(Course, CourseOffering.course_id == Course.id)
-        .outerjoin(Enrollment, (Enrollment.offering_id == CourseOffering.id)
-                   & (Enrollment.status == "enrolled"))
-        .group_by(CourseOffering.id, Course.id)
     )
     if user.get("role") != "admin":
         query = query.where(CourseOffering.teacher_id == int(user.get("sub")))
@@ -190,17 +187,25 @@ def list_teacher_offerings(
     if semester_id is not None:
         query = query.where(CourseOffering.semester_id == semester_id)
     rows = session.exec(query.order_by(Course.name)).all()
-    scopes = resolve_offering_scopes(session, [o.id for o, _, _ in rows])
-    class_ids = resolve_offering_class_ids(session, [o.id for o, _, _ in rows])
+    scopes = resolve_offering_scopes(session, [o.id for o, _ in rows])
+    class_ids = resolve_offering_class_ids(session, [o.id for o, _ in rows])
+    # 选课人数单独聚合（join Student 过滤非在读学籍），保留 0 人的教学班
+    counts = dict(session.exec(
+        select(Enrollment.offering_id, func.count())
+        .join(Student, Enrollment.student_id == Student.student_id)
+        .where(Enrollment.status == "enrolled", Student.status == "active",
+               Enrollment.offering_id.in_([o.id for o, _ in rows]))
+        .group_by(Enrollment.offering_id)
+    ).all()) if rows else {}
     return {ApiResponseConst.SUCCESS: True, ApiResponseConst.DATA: [
         {
             "id": o.id, "course_id": o.course_id, "course_name": c.name,
             "course_code": c.code, "teacher_name": o.teacher_name,
             "class_scope": scopes.get(o.id, "所有班级"),
             "class_ids": class_ids.get(o.id, []), "capacity": o.capacity,
-            "status": o.status, "enrolled_count": cnt,
+            "status": o.status, "enrolled_count": counts.get(o.id, 0),
         }
-        for o, c, cnt in rows
+        for o, c in rows
     ]}
 
 
@@ -219,7 +224,8 @@ def list_offering_enrollments(
     rows = session.exec(
         select(Enrollment, Student)
         .join(Student, Enrollment.student_id == Student.student_id)
-        .where(Enrollment.offering_id == offering_id, Enrollment.status == "enrolled")
+        .where(Enrollment.offering_id == offering_id, Enrollment.status == "enrolled",
+               Student.status == "active")
         .order_by(Student.student_id)
     ).all()
     # class_name 为响应字段：按 class_id 运行时解析展示名
@@ -265,6 +271,7 @@ def import_enrollments(
             select(Student.student_id).where(
                 Student.class_id.in_(body.class_ids),
                 Student.is_account_enabled.is_(True),
+                Student.status == "active",
             )
         ).all()
         student_ids.extend(sid for sid in class_students if sid not in student_ids)

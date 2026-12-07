@@ -54,6 +54,7 @@ def get_individual_ranking(
             CourseOffering.course_id == course_id,
             Enrollment.semester_id == semester_id,
             Enrollment.status == "enrolled",
+            Student.status == "active",
         )
     )
     if class_ids is not None:

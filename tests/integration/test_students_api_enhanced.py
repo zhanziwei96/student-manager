@@ -4,6 +4,53 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.models import Student
+
+
+def _withdraw(session, student_id: str) -> None:
+    """把学生学籍状态设为退学"""
+    st = session.get(Student, student_id)
+    st.status = "withdrawn"
+    session.add(st)
+    session.commit()
+
+
+class TestStudentStatusFiltering:
+    """学籍状态过滤：非在读学生默认不出现在名单与计数中（admin 可显式包含）"""
+
+    def test_withdrawn_hidden_from_admin_list_by_default(self, admin_client, sample_students, session):
+        _withdraw(session, "S001")
+        resp = admin_client.get("/api/v1/students")
+        ids = [s["student_id"] for s in resp.json()["data"]]
+        assert "S001" not in ids
+        assert len(ids) == 5
+
+    def test_admin_can_include_inactive(self, admin_client, sample_students, session):
+        _withdraw(session, "S001")
+        resp = admin_client.get("/api/v1/students?include_inactive=true")
+        ids = [s["student_id"] for s in resp.json()["data"]]
+        assert "S001" in ids
+        assert len(ids) == 6
+
+    def test_teacher_include_inactive_ignored(self, teacher_client, sample_students, session):
+        """教师传 include_inactive 也无效（仅 admin 生效）"""
+        _withdraw(session, "S001")
+        resp = teacher_client.get("/api/v1/students?include_inactive=true")
+        ids = [s["student_id"] for s in resp.json()["data"]]
+        assert "S001" not in ids
+
+    def test_pagination_total_excludes_withdrawn(self, admin_client, sample_students, session):
+        _withdraw(session, "S001")
+        resp = admin_client.get("/api/v1/students?limit=50")
+        assert resp.json()["total"] == 5
+
+    def test_class_student_count_excludes_withdrawn(self, admin_client, sample_students, seed_refs, session):
+        _withdraw(session, "S001")
+        resp = admin_client.get("/api/v1/classes")
+        counts = {c["id"]: c["student_count"] for c in resp.json()["data"]}
+        assert counts[seed_refs["一班"]] == 2  # S001 退学后一班 3 → 2
+        assert counts[seed_refs["二班"]] == 2
+
 
 class TestStudentsAPIEnhanced:
     """学生管理 API 增强测试"""

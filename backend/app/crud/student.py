@@ -22,21 +22,25 @@ def get_students(
     session: Session,
     class_id: Optional[int] = None,
     include_disabled: bool = False,
+    include_inactive: bool = False,
     limit: Optional[int] = None,
     offset: int = 0,
 ) -> List[Student]:
-    """获取学生列表（默认只返回启用学生，支持分页）
+    """获取学生列表（默认只返回启用且在读学生，支持分页）
 
     Args:
         session: 数据库会话
         class_id: 班级 ID（可选）
         include_disabled: 是否包含已禁用学生（admin 恢复场景用）
+        include_inactive: 是否包含非在读学籍学生（admin 管理页用）
         limit: 返回数量限制（None=全部，保持向后兼容）
         offset: 偏移量（分页用）
     """
     query = select(Student).order_by(Student.student_id)
     if not include_disabled:
         query = query.where(Student.is_account_enabled.is_(True))
+    if not include_inactive:
+        query = query.where(Student.status == "active")
     if class_id is not None:
         query = query.where(Student.class_id == class_id)
     if offset:
@@ -51,6 +55,7 @@ def count_students_filtered(
     class_id: Optional[int] = None,
     class_ids: Optional[List[int]] = None,
     include_disabled: bool = False,
+    include_inactive: bool = False,
 ) -> int:
     """按筛选条件统计学生总数（分页 total 用）
 
@@ -59,11 +64,14 @@ def count_students_filtered(
         class_id: 单个班级 ID（可选）
         class_ids: 多个班级 ID（可选，教师全部负责班级场景）
         include_disabled: 是否包含已禁用学生
+        include_inactive: 是否包含非在读学籍学生
     """
     from sqlalchemy import func
     query = select(func.count()).select_from(Student)
     if not include_disabled:
         query = query.where(Student.is_account_enabled.is_(True))
+    if not include_inactive:
+        query = query.where(Student.status == "active")
     if class_id is not None:
         query = query.where(Student.class_id == class_id)
     elif class_ids is not None:
@@ -75,21 +83,25 @@ def get_students_by_class(
     session: Session,
     class_id: int,
     include_disabled: bool = False,
+    include_inactive: bool = False,
     limit: Optional[int] = None,
     offset: int = 0,
 ) -> List[Student]:
-    """根据班级获取学生（默认只返回启用学生，支持分页）
+    """根据班级获取学生（默认只返回启用且在读学生，支持分页）
 
     Args:
         session: 数据库会话
         class_id: 班级 ID
         include_disabled: 是否包含已禁用学生（admin 恢复场景用）
+        include_inactive: 是否包含非在读学籍学生（admin 管理页用）
         limit: 返回数量限制（None=全部）
         offset: 偏移量（分页用）
     """
     query = select(Student).where(Student.class_id == class_id).order_by(Student.student_id)
     if not include_disabled:
         query = query.where(Student.is_account_enabled.is_(True))
+    if not include_inactive:
+        query = query.where(Student.status == "active")
     if offset:
         query = query.offset(offset)
     if limit:
@@ -101,6 +113,7 @@ def get_students_by_classes(
     session: Session,
     class_ids: List[int],
     include_disabled: bool = False,
+    include_inactive: bool = False,
     limit: Optional[int] = None,
     offset: int = 0,
 ) -> List[Student]:
@@ -109,12 +122,13 @@ def get_students_by_classes(
 
     使用 SQL IN 查询替代循环查询，减少数据库往返次数。
     同时使用 SQL DISTINCT 去重，避免 Python 内存去重。
-    默认只返回启用学生。
+    默认只返回启用且在读学生。
 
     Args:
         session: 数据库会话
         class_ids: 班级 ID 列表
         include_disabled: 是否包含已禁用学生（admin 恢复场景用）
+        include_inactive: 是否包含非在读学籍学生（admin 管理页用）
         limit: 返回数量限制（None=全部）
         offset: 偏移量（分页用）
 
@@ -130,6 +144,8 @@ def get_students_by_classes(
     query = select(Student).where(Student.class_id.in_(class_ids)).order_by(Student.student_id)
     if not include_disabled:
         query = query.where(Student.is_account_enabled.is_(True))
+    if not include_inactive:
+        query = query.where(Student.status == "active")
     if offset:
         query = query.offset(offset)
     if limit:
@@ -211,16 +227,17 @@ def disable_students_by_class(session: Session, class_id: int) -> int:
     return result.rowcount
 
 
-def count_students(session: Session, include_disabled: bool = False) -> int:
+def count_students(session: Session, include_disabled: bool = False, include_inactive: bool = False) -> int:
     """使用 SQL COUNT 计算学生总数（性能优化）
 
     相比 get_students() + len()，此函数使用数据库聚合查询，
     不加载完整对象，内存占用更少，执行更快。
-    默认只统计启用学生（禁用学生不计入仪表盘等统计）。
+    默认只统计启用且在读学生（禁用/退学者不计入仪表盘等统计）。
 
     Args:
         session: 数据库会话
         include_disabled: 是否包含已禁用学生（默认 False）
+        include_inactive: 是否包含非在读学籍学生（默认 False）
 
     Returns:
         int: 学生总数
@@ -229,6 +246,8 @@ def count_students(session: Session, include_disabled: bool = False) -> int:
     query = select(func.count()).select_from(Student)
     if not include_disabled:
         query = query.where(Student.is_account_enabled.is_(True))
+    if not include_inactive:
+        query = query.where(Student.status == "active")
     result = session.exec(query)
     return result.one()
 

@@ -95,6 +95,7 @@ def list_classes(
         row[0]: row[1] for row in session.exec(
             select(Student.class_id, func.count())
             .where(Student.class_id.is_not(None))
+            .where(Student.status == "active")
             .group_by(Student.class_id)
         ).all()
     }

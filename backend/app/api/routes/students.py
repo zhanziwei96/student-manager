@@ -80,6 +80,7 @@ async def get_students_list(
     class_id: Optional[int] = Query(None, description="班级ID"),
     limit: Optional[int] = Query(None, ge=1, le=200, description="每页数量（不传则返回全部，保持向后兼容）"),
     offset: int = Query(0, ge=0, description="偏移量（分页用）"),
+    include_inactive: bool = Query(False, description="包含非在读学籍学生（仅管理员生效）"),
     session: Session = Depends(get_session),
     user: dict = Depends(require_admin_or_teacher)
 ):
@@ -87,24 +88,26 @@ async def get_students_list(
 
     分页说明：传入 limit 时按 limit/offset 分页并在响应中附带 total；
     不传 limit 时返回全部（旧客户端行为不变）。
+    默认只返回在读学生（status='active'）；管理员可传 include_inactive=true 查看全部学籍状态。
     """
     # REVIEW-P1: 权限检查统一在 API 层处理，CRUD 层保持纯粹
     from app.models import User
 
     is_admin = user.get("is_admin", False)
+    show_inactive = include_inactive and is_admin
     # 仅在分页请求时计算总数（避免全量请求多一次 COUNT 查询）
     total: Optional[int] = None
 
     if is_admin:
         # 管理员可以查看所有学生
         if class_id is not None:
-            students = get_students_by_class(session, class_id, limit=limit, offset=offset)
+            students = get_students_by_class(session, class_id, include_inactive=show_inactive, limit=limit, offset=offset)
             if limit is not None:
-                total = count_students_filtered(session, class_id=class_id)
+                total = count_students_filtered(session, class_id=class_id, include_inactive=show_inactive)
         else:
-            students = get_students(session, limit=limit, offset=offset)
+            students = get_students(session, include_inactive=show_inactive, limit=limit, offset=offset)
             if limit is not None:
-                total = count_students_filtered(session)
+                total = count_students_filtered(session, include_inactive=show_inactive)
     else:
         # 教师只能查看负责班级的学生
         user_id = user.get("sub")

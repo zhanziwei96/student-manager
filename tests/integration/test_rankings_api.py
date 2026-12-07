@@ -172,3 +172,30 @@ def test_group_ranking(teacher_client, seed_rankings, session):
     assert [e["name"] for e in data["entries"]] == ["第一组", "第二组"]
     assert data["entries"][0]["score"] == 95.0
     assert data["entries"][0]["members"] == ["学生1"]
+
+
+def test_withdrawn_student_excluded_from_ranking_roster_and_counts(teacher_client, seed_rankings, session):
+    """退学者不出现在排行榜、教学班名单与选课人数计数中"""
+    st = session.get(Student, "S001")
+    st.status = "withdrawn"
+    session.add(st)
+    session.commit()
+
+    # 个人榜（跨班）：S001 退学后不再上榜
+    resp = teacher_client.get("/api/v1/rankings", params={
+        "type": "individual", "course_id": seed_rankings["math"].id, "scope": "all",
+    })
+    assert resp.status_code == 200
+    ids = [e["student_id"] for e in resp.json()["data"]["entries"]]
+    assert "S001" not in ids
+    assert ids == ["S003", "S002"]
+
+    # 教学班选课名单：不再包含退学者
+    resp = teacher_client.get(f"/api/v1/offerings/{seed_rankings['m1'].id}/enrollments")
+    assert resp.status_code == 200
+    assert [s["student_id"] for s in resp.json()["data"]] == ["S002", "S003"]
+
+    # 我的教学班选课人数计数：3 → 2
+    resp = teacher_client.get("/api/v1/teacher/offerings")
+    assert resp.status_code == 200
+    assert resp.json()["data"][0]["enrolled_count"] == 2
